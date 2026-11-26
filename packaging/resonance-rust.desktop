@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Resonance
+GenericName=Music Player
+Comment=A fast, native Subsonic / Navidrome music player
+Exec=resonance %U
+TryExec=resonance
+Icon=resonance-rust
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;
+Keywords=music;player;subsonic;navidrome;audio;
+StartupWMClass=resonance-rust
+StartupNotify=true

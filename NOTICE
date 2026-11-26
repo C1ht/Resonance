@@ -1,0 +1,13 @@
+Resonance
+Copyright 2026 C1ht
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software developed by others:
+
+- src/ui/text_input.rs is adapted from the text input example of GPUI
+  (https://github.com/zed-industries/zed), licensed under the Apache License 2.0.
+- The Mona Sans typeface (assets/fonts) is © GitHub, Inc., licensed under the
+  SIL Open Font License 1.1 (assets/fonts/OFL.txt).
+- Third-party Rust libraries linked into the binary are listed, with their
+  licenses, in THIRD_PARTY_LICENSES.md (shipped with every release).

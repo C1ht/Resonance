@@ -1,0 +1,97 @@
+[package]
+name = "resonance"
+version = "0.1.0"
+edition = "2024"
+description = "A fast, native Subsonic / Navidrome music player, in pure Rust (GPUI)"
+license = "Apache-2.0"
+repository = "https://github.com/C1ht/Resonance"
+homepage = "https://github.com/C1ht/Resonance"
+readme = "README.md"
+keywords = ["music", "subsonic", "navidrome", "player", "gpui"]
+categories = ["multimedia::audio"]
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.12" }
+reqwest_client = { package = "gpui-pre-reqwest-client", version = "=0.3.12" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["wayland", "x11"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+symphonia = { version = "0.6.1", default-features = false, features = ["flac", "mp3", "aac", "isomp4", "alac", "wav", "aiff", "pcm", "vorbis", "ogg", "mkv", "adpcm"] }
+symphonia-opus = "0.1.2"
+cpal = { version = "0.18.2", features = ["pulseaudio"] }
+rubato = "5.1.0"
+ringbuf = "0.6.0"
+souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
+anyhow = "1"
+md5 = "0.7"
+rand = "0.8"
+dirs = "5"
+rust-embed = "8"
+futures = "0.3"
+unicode-segmentation = "1"
+urlencoding = "2"
+regex = "1"
+# Discord "Listening to" status (local IPC with the Discord app)
+discord-rich-presence = "1.1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# desktop notifications on song change (already pulled in by GPUI)
+notify-rust = "4.19"
+# tray icon (StatusNotifierItem)
+ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 16
+strip = true
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# ---- Linux packages (built by .github/workflows/release.yml) ----------------
+
+[package.metadata.deb]
+maintainer = "C1ht <https://github.com/C1ht>"
+copyright = "2026 C1ht"
+license-file = ["LICENSE", "0"]
+extended-description = """\
+Resonance is a fast, good-looking music player for Subsonic-compatible servers \
+such as Navidrome. Native GPU-rendered UI, gapless playback, crossfade, \
+equalizer, synced lyrics, offline downloads and more."""
+section = "sound"
+priority = "optional"
+depends = "$auto, libfontconfig1"
+recommends = "libvulkan1, libwayland-client0"
+assets = [
+    ["target/release/resonance", "usr/bin/", "755"],
+    ["packaging/resonance-rust.desktop", "usr/share/applications/", "644"],
+    ["assets/app-icons/32x32.png", "usr/share/icons/hicolor/32x32/apps/resonance-rust.png", "644"],
+    ["assets/app-icons/64x64.png", "usr/share/icons/hicolor/64x64/apps/resonance-rust.png", "644"],
+    ["assets/app-icons/128x128.png", "usr/share/icons/hicolor/128x128/apps/resonance-rust.png", "644"],
+    ["assets/app-icons/128x128@2x.png", "usr/share/icons/hicolor/256x256/apps/resonance-rust.png", "644"],
+    ["assets/app-icons/icon.png", "usr/share/icons/hicolor/512x512/apps/resonance-rust.png", "644"],
+    ["NOTICE", "usr/share/doc/resonance/", "644"],
+    ["THIRD_PARTY_LICENSES.md", "usr/share/doc/resonance/", "644"],
+]
+
+[package.metadata.generate-rpm]
+summary = "Fast, native Subsonic / Navidrome music player"
+license = "Apache-2.0"
+requires = { fontconfig = "*" }
+assets = [
+    { source = "target/release/resonance", dest = "/usr/bin/resonance", mode = "755" },
+    { source = "packaging/resonance-rust.desktop", dest = "/usr/share/applications/resonance-rust.desktop", mode = "644" },
+    { source = "assets/app-icons/32x32.png", dest = "/usr/share/icons/hicolor/32x32/apps/resonance-rust.png", mode = "644" },
+    { source = "assets/app-icons/64x64.png", dest = "/usr/share/icons/hicolor/64x64/apps/resonance-rust.png", mode = "644" },
+    { source = "assets/app-icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/resonance-rust.png", mode = "644" },
+    { source = "assets/app-icons/128x128@2x.png", dest = "/usr/share/icons/hicolor/256x256/apps/resonance-rust.png", mode = "644" },
+    { source = "assets/app-icons/icon.png", dest = "/usr/share/icons/hicolor/512x512/apps/resonance-rust.png", mode = "644" },
+    { source = "LICENSE", dest = "/usr/share/licenses/resonance/LICENSE", mode = "644", doc = true },
+    { source = "NOTICE", dest = "/usr/share/doc/resonance/NOTICE", mode = "644", doc = true },
+    { source = "THIRD_PARTY_LICENSES.md", dest = "/usr/share/doc/resonance/THIRD_PARTY_LICENSES.md", mode = "644", doc = true },
+]

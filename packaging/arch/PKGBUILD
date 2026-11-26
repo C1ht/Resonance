@@ -1,0 +1,39 @@
+# Maintainer: C1ht <https://github.com/C1ht>
+pkgname=resonance
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Fast, native Subsonic / Navidrome music player"
+arch=('x86_64')
+url="https://github.com/C1ht/Resonance"
+license=('Apache-2.0')
+depends=('alsa-lib' 'libxkbcommon-x11' 'libxcb' 'fontconfig' 'wayland' 'gcc-libs' 'glibc' 'vulkan-icd-loader')
+makedepends=('rust' 'cargo' 'pkgconf')
+optdepends=('pipewire-pulse: system audio routing')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/C1ht/Resonance/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+options=('!lto' '!debug')
+
+prepare() {
+  cd "Resonance-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "Resonance-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo build --frozen --release
+}
+
+package() {
+  cd "Resonance-$pkgver"
+  install -Dm755 target/release/resonance "$pkgdir/usr/bin/resonance"
+  install -Dm644 packaging/resonance-rust.desktop "$pkgdir/usr/share/applications/resonance-rust.desktop"
+  install -Dm644 assets/app-icons/32x32.png "$pkgdir/usr/share/icons/hicolor/32x32/apps/resonance-rust.png"
+  install -Dm644 assets/app-icons/64x64.png "$pkgdir/usr/share/icons/hicolor/64x64/apps/resonance-rust.png"
+  install -Dm644 assets/app-icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/resonance-rust.png"
+  install -Dm644 assets/app-icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/resonance-rust.png"
+  install -Dm644 assets/app-icons/icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/resonance-rust.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 NOTICE "$pkgdir/usr/share/doc/$pkgname/NOTICE"
+}
