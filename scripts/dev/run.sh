@@ -1,6 +1,6 @@
 #!/bin/bash
 # Test launcher for screenshots (debug build). Usage:
-#   S=<sandbox dir> [W=1500 H=900] [BURST=n] scripts/dev/run.sh <wait secs> <name> [ENV=val ...]
+#   S=<sandbox dir> [W=1500 H=900] [BURST=n] [BIN=path] scripts/dev/run.sh <wait secs> <name> [ENV=val ...]
 # Writes <sandbox>/<name>.png (BURST=n: n frames <name>-01.png… ~0.1 s apart, for animations). Sandboxed config/data (a mock session, volume 0) in $S.
 # Safety: never takes keyboard focus or media keys, touches only the window of the
 # process it started, and stops only that PID (never pkill by name: the user's
@@ -17,7 +17,7 @@ J
 [ -n "${SETTINGS:-}" ] && echo "$SETTINGS" > "$S/rcfg/resonance-rust/settings.json"
 [ -f "$S/rcfg/resonance-rust/settings.json" ] || echo '{"theme":"dark","volume":0.0,"queue_open":false}' > "$S/rcfg/resonance-rust/settings.json"
 PREV=$(hyprctl activewindow -j | python3 -c "import json,sys; print(json.load(sys.stdin).get('address',''))")
-env XDG_CONFIG_HOME="$S/rcfg" XDG_DATA_HOME="$S/rdata" RESONANCE_NO_MPRIS=1 RESONANCE_NO_FOCUS=1 RESONANCE_NO_NOTIFY=1 RESONANCE_NO_TRAY=1 RESONANCE_NO_DISCORD=1 "$@" "$ROOT/target/debug/resonance" > "$S/app.log" 2>&1 &
+env XDG_CONFIG_HOME="$S/rcfg" XDG_DATA_HOME="$S/rdata" RESONANCE_NO_MPRIS=1 RESONANCE_NO_FOCUS=1 RESONANCE_NO_NOTIFY=1 RESONANCE_NO_TRAY=1 RESONANCE_NO_DISCORD=1 "$@" "${BIN:-$ROOT/target/debug/resonance}" > "$S/app.log" 2>&1 &
 PID=$!
 A=""
 for i in $(seq 1 40); do
