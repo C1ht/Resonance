@@ -32,7 +32,7 @@ if [ -n "$A" ]; then
   [ -n "$PREV" ] && hyprctl dispatch "hl.dsp.focus({ window = \"address:$PREV\" })" >/dev/null
   hyprctl dispatch "hl.dsp.window.resize({ x = ${W:-1500}, y = ${H:-900}, exact = true, window = \"address:$A\" })" >/dev/null
   # keep it fully on screen (top-right of a 3440-wide monitor) so shots aren't clipped
-  hyprctl dispatch "hl.dsp.window.move({ x = $((3420 - ${W:-1500})), y = 60, exact = true, window = \"address:$A\" })" >/dev/null
+  hyprctl dispatch "hl.dsp.window.move({ x = ${X:-$((3420 - ${W:-1500}))}, y = ${Y:-60}, exact = true, window = \"address:$A\" })" >/dev/null
   sleep "$WAIT"
   if [ -n "${BURST:-}" ]; then
     for k in $(seq -w 1 "$BURST"); do "$DIR/shot.sh" "$S/$NAME-$k.png" $PID >/dev/null; sleep 0.04; done

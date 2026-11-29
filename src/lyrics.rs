@@ -38,6 +38,8 @@ pub struct Lyrics {
     pub source: Source,
     /// Word timing came from the file (not estimated).
     pub exact_words: bool,
+    /// Estimated word timing has been matched to the song's audio.
+    pub audio_words: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -145,9 +147,78 @@ pub fn parse_lrc(text: &str) -> (bool, f64, Vec<Line>) {
     (false, 0., lines)
 }
 
-/// Spreads a line's words over its duration, weighted by length, for lyrics
-/// that only have line timing. Capped so a long gap doesn't leave the last word
-/// crawling.
+/// Roughly how many sung syllables a word has: vowel groups for alphabetic
+/// scripts (a silent final "e" doesn't count), one per character for
+/// Chinese, Japanese and Korean, one per digit.
+pub fn syllables(word: &str) -> f32 {
+    let w: Vec<char> = word.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    if w.is_empty() {
+        return 0.;
+    }
+    let cjk = |c: char| matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF);
+    let vowel = |c: char| "aeiouyæøåäöüëïéèêáàâíìîóòôúùûœãõ".contains(c);
+    let mut n: f32 = 0.;
+    let mut prev_vowel = false;
+    for &c in &w {
+        if cjk(c) || c.is_ascii_digit() {
+            n += 1.;
+            prev_vowel = false;
+        } else {
+            let v = vowel(c);
+            if v && !prev_vowel {
+                n += 1.;
+            }
+            prev_vowel = v;
+        }
+    }
+    // "make", "time": the final e is silent ("the", "be", "little" keep theirs)
+    let len = w.len();
+    if n > 1. && len > 2 && w[len - 1] == 'e' && !vowel(w[len - 2]) && w[len - 2] != 'l' {
+        n -= 1.;
+    }
+    n.max(1.)
+}
+
+/// How long a word tends to be sung, relative to the others in its line:
+/// mostly its syllables; the line's last word and words before a comma are
+/// held longer.
+pub fn word_weight(text: &str, last: bool) -> f32 {
+    let syl = syllables(text);
+    if syl == 0. {
+        return 0.4; // a dash or other punctuation on its own
+    }
+    let mut w = syl + 0.35;
+    let t = text.trim_end();
+    if last {
+        w *= 1.6;
+    } else if t.ends_with([',', ';', ':', '-', '–', '—']) || t.ends_with("...") || t.ends_with('…') {
+        w *= 1.3;
+    }
+    w
+}
+
+/// Splits a line into words, each keeping its trailing whitespace.
+fn tokens(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    for ch in text.chars() {
+        if !ch.is_whitespace() && cur.ends_with(char::is_whitespace) {
+            out.push(std::mem::take(&mut cur));
+        }
+        cur.push(ch);
+    }
+    if !cur.trim().is_empty() {
+        out.push(cur);
+    } else if let Some(last) = out.last_mut() {
+        last.push_str(&cur);
+    }
+    out
+}
+
+/// Spreads a line's words over its duration by their syllables, for lyrics
+/// that only have line timing. The line is assumed to be sung at a natural
+/// pace (not stretched over a long gap before the next line). When the song's
+/// audio is available, [`crate::vocals`] refines this.
 pub fn estimate_words(lines: &mut [Line]) {
     let starts: Vec<Option<f64>> = lines.iter().map(|l| l.start).collect();
     for (i, l) in lines.iter_mut().enumerate() {
@@ -155,32 +226,16 @@ pub fn estimate_words(lines: &mut [Line]) {
         if !l.words.is_empty() || l.text.trim().is_empty() {
             continue;
         }
-        let tokens: Vec<String> = {
-            let mut out = Vec::new();
-            let mut cur = String::new();
-            for ch in l.text.chars() {
-                if ch.is_whitespace() {
-                    cur.push(ch);
-                } else {
-                    if !cur.is_empty() && cur.ends_with(char::is_whitespace) {
-                        out.push(std::mem::take(&mut cur));
-                    }
-                    cur.push(ch);
-                }
-            }
-            if !cur.is_empty() {
-                out.push(cur);
-            }
-            out
-        };
+        let tokens = tokens(&l.text);
         if tokens.is_empty() {
             continue;
         }
-        let next = starts[i + 1..].iter().flatten().next().copied();
-        let chars = l.text.chars().filter(|c| !c.is_whitespace()).count() as f64;
-        let natural = 350. + chars * 75.;
-        let span = next.map(|n| n - start - 120.).unwrap_or(natural).min(natural * 1.4).max(400.);
-        let weights: Vec<f64> = tokens.iter().map(|t| t.trim().chars().count() as f64 + 1.5).collect();
+        let next = starts[i + 1..].iter().flatten().copied().find(|n| *n > start);
+        let n = tokens.len();
+        let weights: Vec<f64> = tokens.iter().enumerate().map(|(k, t)| word_weight(t, k + 1 == n) as f64).collect();
+        let syl: f64 = tokens.iter().map(|t| syllables(t) as f64).sum();
+        let natural = 400. + syl * 230.;
+        let span = next.map_or(natural, |n| (n - start - 100.).min(natural * 1.3)).max(400.);
         let total: f64 = weights.iter().sum();
         let mut t = start;
         l.words = tokens
@@ -392,7 +447,13 @@ fn from_lrclib(song: &Song) -> Vec<Found> {
 /// Best lyrics for a song, or None. Blocking: call from the background executor.
 pub fn resolve(c: &Client, song: &Song, online: bool, words: crate::config::WordSync) -> Option<Lyrics> {
     use crate::config::WordSync;
-    let finish = |f: Found, source| {
+    let finish = |mut f: Found, source| {
+        // debug: drop word timing to exercise the estimate (RESONANCE_LINES_ONLY=1)
+        #[cfg(debug_assertions)]
+        if std::env::var_os("RESONANCE_LINES_ONLY").is_some() {
+            f.lines.iter_mut().for_each(|l| l.words.clear());
+            f.exact = false;
+        }
         let mut lines = f.lines;
         if f.synced {
             match words {
@@ -401,7 +462,7 @@ pub fn resolve(c: &Client, song: &Song, online: bool, words: crate::config::Word
                 WordSync::Off => lines.iter_mut().for_each(|l| l.words.clear()),
             }
         }
-        Lyrics { synced: f.synced, offset: f.offset, lines, source, exact_words: f.exact }
+        Lyrics { synced: f.synced, offset: f.offset, lines, source, exact_words: f.exact, audio_words: false }
     };
     let server: Vec<Found> = from_server(c, song).into_iter().filter(has_content).collect();
     if let Some(i) = server.iter().position(|f| f.synced) {
@@ -441,6 +502,15 @@ mod tests {
         estimate_words(&mut lines);
         assert_eq!(lines[0].words.len(), 3);
         assert!(lines[0].words[2].end <= 5000.);
+    }
+
+    #[test]
+    fn counts_syllables() {
+        for (w, n) in [("the", 1.), ("time", 1.), ("little", 2.), ("every", 3.), ("through", 1.), ("hjemmefra,", 3.), ("愛してる", 4.), ("—", 0.)]
+        {
+            assert_eq!(syllables(w), n, "{w}");
+        }
+        assert_eq!(tokens("Hold the  lantern "), vec!["Hold ", "the  ", "lantern "]);
     }
 
     #[test]

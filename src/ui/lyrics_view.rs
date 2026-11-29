@@ -36,12 +36,13 @@ const LEAD_MS: f64 = 250.;
 const WORD_LEAD_MS: f64 = 60.;
 /// Time constant of line transitions (opacity, blur, size), seconds.
 const EASE: f32 = 0.16;
-/// Line spring: stiffness and damping (slightly under critical, so lines
-/// settle with the faintest overshoot).
-const SPRING_K: f32 = 105.;
-const SPRING_C: f32 = 17.;
+/// Line spring: stiffness and damping (just under critical: lines arrive
+/// quickly with the faintest overshoot and no long crawl at the end, where
+/// whole-pixel text steps would show).
+const SPRING_K: f32 = 170.;
+const SPRING_C: f32 = 24.;
 /// Extra delay per line below the new one before it starts moving, seconds.
-const STAGGER: f32 = 0.04;
+const STAGGER: f32 = 0.03;
 /// Words held at least this long (ms) glow while sung.
 const GLOW_MS: f64 = 900.;
 
@@ -61,6 +62,8 @@ pub struct LyricsView {
     last_active: Option<usize>,
     browsing: bool,
     idle_task: Option<Task<()>>,
+    /// matching estimated word timing to the song's audio
+    refine_task: Option<Task<()>>,
     /// animated distance from the active line, per item
     anim: Vec<f32>,
     /// animated hover highlight, per item
@@ -97,6 +100,7 @@ impl LyricsView {
             last_active: None,
             browsing: false,
             idle_task: None,
+            refine_task: None,
             anim: vec![],
             hov: vec![],
             lag: vec![],
@@ -132,6 +136,7 @@ impl LyricsView {
         self.shown = None;
         self.scroll.clear_user_scroll();
         self.scroll.reset();
+        self.refine_task = None;
         let Some(song) = song else {
             self.data = Loadable::Ready(None);
             return cx.notify();
@@ -143,16 +148,66 @@ impl LyricsView {
         state::fetch(
             cx,
             move |c| Ok(crate::lyrics::resolve(c, &song, online, words)),
-            move |this: &mut Self, res, _| {
+            move |this: &mut Self, res, cx| {
                 if this.song.as_deref() != Some(id.as_str()) {
                     return; // the song changed meanwhile
                 }
                 let lyr = res.ok().flatten().map(Arc::new);
                 this.items = lyr.as_ref().map(|l| build_items(l)).unwrap_or_default();
+                if let Some(l) = &lyr
+                    && l.synced
+                    && !l.exact_words
+                    && l.lines.iter().any(|x| !x.words.is_empty())
+                {
+                    this.refine(id.clone(), l.clone(), cx);
+                }
                 this.data = Loadable::Ready(lyr);
             },
         );
         cx.notify();
+    }
+
+    /// Matches estimated word timing to the song's audio, once the player has
+    /// the whole file (it downloads it anyway, so usually nothing is fetched
+    /// twice). Streams the player can't keep (transcoded, no known length) get
+    /// a small copy of their own.
+    fn refine(&mut self, id: String, lyr: Arc<Lyrics>, cx: &mut Context<Self>) {
+        let client = state::client(cx);
+        self.refine_task = Some(cx.spawn(async move |this, cx| {
+            let mut env = crate::vocals::cached(&id);
+            if env.is_none() {
+                let mut bytes = None;
+                let mut missing = 0;
+                // up to a few minutes for a slow download
+                for _ in 0..360 {
+                    match crate::audio::recent(&id) {
+                        crate::audio::Recent::Ready(b) => {
+                            bytes = Some(b);
+                            break;
+                        }
+                        crate::audio::Recent::Downloading => missing = 0,
+                        crate::audio::Recent::Unavailable => missing += 1,
+                    }
+                    if missing >= 6 {
+                        let (Some(c), key) = (client.clone(), id.clone()) else { return };
+                        bytes = cx.background_executor().spawn(async move { crate::vocals::fetch_copy(&c, &key) }).await;
+                        break;
+                    }
+                    cx.background_executor().timer(Duration::from_millis(500)).await;
+                }
+                let Some(bytes) = bytes else { return };
+                let key = id.clone();
+                env = cx.background_executor().spawn(async move { crate::vocals::analyse_file(&key, bytes) }).await;
+            }
+            let Some(env) = env else { return };
+            let refined = cx.background_executor().spawn(async move { crate::vocals::refine(&lyr, &env) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.song.as_deref() == Some(id.as_str()) {
+                    this.data = Loadable::Ready(Some(Arc::new(refined)));
+                    cx.notify();
+                }
+            });
+        }));
     }
 
     fn active(&self, lyr: &Lyrics, ms: f64) -> Option<usize> {
@@ -272,7 +327,7 @@ fn paint_line(p: &LinePaint, b: Bounds<Pixels>, window: &mut Window, cx: &mut Ap
         let pad = px(24.); // room for glyph overhang
         let lift_max = p.font * 0.05;
         let rows = (f32::from(b.size.height) / f32::from(lh)).round().max(1.) as usize;
-        let starts: Vec<Option<Point<Pixels>>> = words.iter().map(|w| lit.position_for_index(w.start, lh)).collect();
+        let starts: Vec<Option<Point<Pixels>>> = words.iter().map(|w| start_of(&lit, w.start, lh)).collect();
         for (k, w) in words.iter().enumerate() {
             let Some(ps) = starts[k] else { continue };
             // each word owns its row from where it starts to where the next one
@@ -367,6 +422,22 @@ fn paint_line(p: &LinePaint, b: Bounds<Pixels>, window: &mut Window, cx: &mut Ap
     if let Some(l) = shape(p.color.opacity(p.alpha), window) {
         draw(&l, b.origin, window, cx);
     }
+}
+
+/// Where the glyph at byte `index` is drawn. GPUI's `position_for_index` puts an
+/// index that sits exactly on a wrap at the end of the row above (right for a
+/// caret after the last word, wrong for the first word of the next row), so the
+/// word that starts a wrapped row was painted off the right edge and clipped
+/// away until the line stopped being active.
+fn start_of(line: &WrappedLine, index: usize, lh: Pixels) -> Option<Point<Pixels>> {
+    if index > line.len() {
+        return None;
+    }
+    let layout = &line.unwrapped_layout;
+    let boundaries = line.wrap_boundaries.iter().map(|b| layout.runs[b.run_ix].glyphs[b.glyph_ix].index);
+    // the boundary glyph is the first one on its new row
+    let (row, row_start) = boundaries.take_while(|&b| b <= index).enumerate().last().map_or((0, 0), |(i, b)| (i + 1, b));
+    Some(point(layout.x_for_index(index) - layout.x_for_index(row_start), lh * row as f32))
 }
 
 /// A word of the line being sung.
@@ -477,7 +548,7 @@ impl Render for LyricsView {
                         let moved = -f32::from(self.scroll.handle.offset().y) - before;
                         for i in 0..self.items.len() {
                             self.lag[i] += moved;
-                            self.lag_wait[i] = (i as f32 - a as f32 + 1.).clamp(0., 9.) * STAGGER;
+                            self.lag_wait[i] = (i as f32 - a as f32 + 1.).clamp(0., 8.) * STAGGER;
                         }
                     }
                 }
@@ -561,6 +632,7 @@ impl Render for LyricsView {
         // same sizing as the original: clamp(26px, 2.7vw, 40px)
         let vw = f32::from(window.viewport_size().width);
         let font = if lyr.synced { (vw * 0.027).clamp(26., 40.) } else { (vw * 0.02).clamp(21., 29.) };
+        let font = (font * 2.).round() / 2.; // whole and half pixels only (see font_px below)
         let line_h = font * 1.22;
         let word_ms = pos * 1000. + lyr.offset + WORD_LEAD_MS;
         let me = cx.entity().downgrade();
@@ -643,10 +715,15 @@ impl Render for LyricsView {
                     // inactive lines sit at 96.5%: font and wrap width shrink together,
                     // so wrapping never changes (like a CSS scale)
                     let scale = if lyr.synced { 1. - 0.035 * d.min(1.) } else { 1. };
+                    // font sizes in 0.1 px steps: every size is rasterised (and kept)
+                    // by GPUI, so a continuous size animation would redraw the glyphs
+                    // every frame and grow the glyph cache without end
+                    let font_px = (font * scale * 10.).round() / 10.;
+                    let scale = font_px / font;
                     let sweep = (is_active && !line.words.is_empty()).then(|| word_spans(&line.text, &line.words, word_ms));
                     let body = painted_line(LinePaint {
                         text: SharedString::from(line.text.clone()),
-                        font: font * scale,
+                        font: font_px,
                         line_h: line_h * scale,
                         weight: if lyr.synced { FontWeight::EXTRA_BOLD } else { FontWeight::BOLD },
                         color: t.text,
@@ -704,6 +781,8 @@ impl Render for LyricsView {
             " · not synced"
         } else if lyr.exact_words {
             " · word-synced"
+        } else if lyr.audio_words {
+            " · word timing matched to the audio"
         } else {
             " · word timing estimated"
         };

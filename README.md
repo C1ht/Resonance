@@ -4,113 +4,105 @@
 
 # Resonance
 
-**A fast, good-looking music player for Navidrome and other Subsonic servers.**
+A native Linux desktop client for Navidrome and other Subsonic servers.
 
-Native Rust, GPU-rendered at your monitor's full refresh rate. No Electron, no webview.
+[![Release](https://img.shields.io/github/v/release/C1ht/Resonance?style=flat-square&label=release)](https://github.com/C1ht/Resonance/releases/latest)
+[![License](https://img.shields.io/github/license/C1ht/Resonance?style=flat-square)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-linux%20x86__64-informational?style=flat-square)
 
-[Download](https://github.com/C1ht/Resonance/releases/latest) · [Features](#features) · [Install](#install) · [Build from source](#build-from-source)
+---
+
+**[<kbd> <br> Install <br> </kbd>](#install)**
+**[<kbd> <br> Features <br> </kbd>](#features)**
+**[<kbd> <br> Setup notes <br> </kbd>](#setup-notes)**
+**[<kbd> <br> Build <br> </kbd>](#build-from-source)**
+
+---
 
 <img src="docs/screenshots/home.png" alt="Home, with the queue open" width="900">
 
 </div>
 
-## Screenshots
-
-| Now Playing with synced lyrics | Album page (light theme) |
-|---|---|
-| <img src="docs/screenshots/now-playing.png" alt="Now Playing with lyrics"> | <img src="docs/screenshots/album-light.png" alt="Album page in light mode"> |
-
 ## Features
 
-**Playback**
-- Native audio engine (symphonia + cpal): FLAC, ALAC, MP3, AAC, Opus, Vorbis, WAV, AIFF
-- Gapless playback, and **crossfade** (2 to 12 s) that keeps consecutive album tracks gapless
-- **10-band equalizer** with presets, heard instantly while you drag
-- ReplayGain (track or album), playback speed, output device picker, mute
-- **Sleep timer** (15 min to 2 h, or end of the song) with a gentle fade-out
-- Internet radio, plus **Find stations** from the radio-browser.info directory
-- Endless stations and daily mixes built from your listening
+- **Word-by-word lyrics.** When your lyrics only time each line, Resonance analyses the song's audio to find when each word is sung. If your server has no lyrics, they come from [LRCLIB](https://lrclib.net).
+- **Search that ranks its own results.** Subsonic servers return matches in no useful order. Resonance orders them by how closely they match and how often you play them. It also merges duplicate copies of a song and still finds things when you make a typo.
+- **Crossfade** (2–12 s) that keeps the gaps between tracks of the same album gapless, a **10-band equalizer**, ReplayGain, and a sleep timer that fades out.
+- **Offline downloads** that play without the server.
+- **Folder browsing** for libraries whose tags are incomplete.
+- **Stations and daily mixes** built from your listening history, plus [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI) for sonic similarity and text search if you run it.
+- **Internet radio**, with search of the radio-browser.info station directory built in.
+- Scrobbling (Last.fm, Libre.fm or any compatible service), Discord status, a tray icon and a mini player. All optional.
+- Multiple servers. Resonance stores a salted token, never your password.
 
-**Lyrics and Now Playing**
-- Synced lyrics with word-by-word highlighting, an Apple-Music-style line cascade and glowing held words
-- Online lyrics from LRCLIB when your server has none
-- A moving, blurred cover-art backdrop
+<div align="center">
 
-**Library**
-- Home with about twenty sections: quick picks, made for you, recently played, rediscover, genres, decades and more
-- Albums, artists, songs, genres, favourites, recently added, most played
-- **Folder browsing** for libraries whose tags don't tell the whole story
-- Search with **Songs / Albums / Artists** filters
-- Playlists: create, rename, reorder by drag, add songs from search or recommendations, **undo** removals
-- Star ratings, favourites, song info, multi-disc albums with disc headings
-- **Offline downloads** that play without a server
+| Now Playing | Search | Album (light theme) |
+|---|---|---|
+| <img src="docs/screenshots/now-playing.png" alt="Now Playing with synced lyrics"> | <img src="docs/screenshots/search.png" alt="Search results"> | <img src="docs/screenshots/album-light.png" alt="Album page in light mode"> |
 
-**Desktop**
-- Media keys and MPRIS, desktop notifications on song change
-- **Tray icon** (optional): keep the music playing with the window closed
-- **Mini player** window (Ctrl+M)
-- **Discord** "Listening to" status (optional)
-- Last.fm, Libre.fm or any compatible scrobbler, plus server scrobbling
-- AudioMuse-AI integration for sonic similarity and text search
-- Responsive from tiny side windows to ultrawide monitors; dark, light and system themes
-- Multiple servers; only a token is stored, never your password
+</div>
 
 ## Install
 
-Download the file for your distribution from the **[latest release](https://github.com/C1ht/Resonance/releases/latest)**. All builds are for x86_64.
+Download the package for your distribution from the [latest release](https://github.com/C1ht/Resonance/releases/latest).
 
-| Distribution | File | Install |
-|---|---|---|
-| Debian, Ubuntu, Mint, Pop!_OS, elementary | `resonance_<version>-1_amd64.deb` | `sudo apt install ./resonance_*_amd64.deb` |
-| Fedora, RHEL, Rocky, Alma | `resonance-<version>-1.x86_64.rpm` | `sudo dnf install ./resonance-*.x86_64.rpm` |
-| openSUSE | `resonance-<version>-1.x86_64.rpm` | `sudo zypper install ./resonance-*.x86_64.rpm` |
-| Arch, EndeavourOS, Manjaro, CachyOS | `resonance-<version>-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./resonance-*-x86_64.pkg.tar.zst` |
-| Any distribution (no install) | `Resonance-<version>-x86_64.AppImage` | `chmod +x Resonance-*.AppImage && ./Resonance-*.AppImage` |
-| Any distribution (per user) | `resonance-<version>-x86_64-linux.tar.gz` | extract it, then run `./install.sh` |
+| Distribution | Command |
+|---|---|
+| Debian, Ubuntu and derivatives | `sudo apt install ./resonance_*_amd64.deb` |
+| Fedora, RHEL, Rocky, Alma | `sudo dnf install ./resonance-*.x86_64.rpm` |
+| openSUSE | `sudo zypper install ./resonance-*.x86_64.rpm` |
+| Arch and derivatives | `sudo pacman -U ./resonance-*-x86_64.pkg.tar.zst`, or `makepkg -si` in [`packaging/arch`](packaging/arch/PKGBUILD) |
+| Any (AppImage) | `chmod +x Resonance-*.AppImage && ./Resonance-*.AppImage` |
+| Any (per user, no root) | extract `resonance-*-x86_64-linux.tar.gz`, then run `./install.sh` |
 
-The Arch package can also be built from [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) with `makepkg -si`. Every release includes a `SHA256SUMS` file.
+Each release lists checksums in `SHA256SUMS`.
 
-**Requirements**
-- glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or anything newer)
-- A GPU with Vulkan drivers (`mesa-vulkan-drivers`, `vulkan-radeon` / `vulkan-intel`, or the NVIDIA driver)
-- Wayland or X11
-- A Subsonic-compatible server: [Navidrome](https://www.navidrome.org) (recommended), Gonic, Airsonic-Advanced and others
+### Requirements
 
-## Usage tips
+- x86_64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later)
+- Vulkan drivers: `mesa-vulkan-drivers`, `vulkan-radeon` or `vulkan-intel`, or the NVIDIA driver
+- A Subsonic-compatible server. [Navidrome](https://www.navidrome.org) is the one tested; Gonic, Airsonic-Advanced and other servers that follow the Subsonic API should work.
 
-- **Keyboard:** Space play/pause · Shift+←/→ previous/next · ←/→ seek · ↑/↓ volume · M mute · S shuffle · R repeat · F Now Playing · L lyrics · Q queue · Ctrl+F or / search · Ctrl+M mini player · Alt+←/→ back/forward. The full list is in Settings.
-- **Keep the mini player on top (Hyprland):** Wayland doesn't let apps ask for that, so add a window rule:
-  ```
-  windowrule = float, pin, class:resonance-rust-mini
-  ```
-- **Discord status:** create an application at [discord.com/developers/applications](https://discord.com/developers/applications) (its name is what Discord shows after "Listening to"), then turn on *Settings → Desktop → Discord status* and paste its Application ID. Only the title, artist and album are shared, never cover links.
-- **Tray icon:** turn it on in *Settings → Desktop*. It needs a tray host (KDE, waybar's tray module, or GNOME with the AppIndicator extension).
-- **Where things are stored:** settings in `~/.config/resonance-rust/`, downloads in `~/.local/share/resonance-rust/offline/`.
+## Setup notes
+
+**Mini player on top (Hyprland).** Wayland doesn't let apps keep their own window on top, so add a window rule:
+
+```
+windowrule = float, pin, class:resonance-rust-mini
+```
+
+**Discord status.** Create an application at [discord.com/developers](https://discord.com/developers/applications); Discord shows its name after "Listening to". Paste its Application ID into *Settings → Desktop → Discord status*. Only the title, artist and album are sent.
+
+**Tray icon.** Turn it on in *Settings → Desktop*. It needs a tray host: KDE, waybar's `tray` module, or GNOME with the AppIndicator extension.
+
+**Files.** Settings are stored in `~/.config/resonance-rust/` and downloads in `~/.local/share/resonance-rust/offline/`.
 
 ## Build from source
 
-You need a recent stable Rust toolchain (edition 2024) and the development headers for ALSA, xkbcommon and xcb.
+You need stable Rust (edition 2024) and these development packages:
 
 ```sh
 # Debian / Ubuntu
-sudo apt install build-essential pkg-config libasound2-dev libxkbcommon-dev libxkbcommon-x11-dev \
-  libxcb1-dev libxcb-xkb-dev libx11-xcb-dev libwayland-dev libvulkan-dev libfontconfig-dev clang cmake
+sudo apt install build-essential pkg-config clang cmake libasound2-dev libfontconfig-dev \
+  libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-xkb-dev libx11-xcb-dev libwayland-dev libvulkan-dev
 # Fedora
-sudo dnf install gcc pkgconf alsa-lib-devel libxkbcommon-devel libxkbcommon-x11-devel libxcb-devel \
-  wayland-devel vulkan-loader-devel fontconfig-devel clang cmake
+sudo dnf install gcc pkgconf clang cmake alsa-lib-devel fontconfig-devel \
+  libxkbcommon-devel libxkbcommon-x11-devel libxcb-devel wayland-devel vulkan-loader-devel
 # Arch
-sudo pacman -S --needed base-devel rust alsa-lib libxkbcommon-x11 libxcb fontconfig wayland vulkan-icd-loader
-
-git clone https://github.com/C1ht/Resonance.git
-cd Resonance
-cargo build --release              # the binary is target/release/resonance
-./scripts/install-desktop.sh       # optional: install into ~/.local and your app launcher
+sudo pacman -S --needed base-devel rust alsa-lib fontconfig libxkbcommon-x11 libxcb wayland vulkan-icd-loader
 ```
 
-`packaging/build-linux.sh` builds the .tar.gz, .deb, .rpm and AppImage the way the release workflow does.
+```sh
+git clone https://github.com/C1ht/Resonance.git && cd Resonance
+cargo build --release            # binary: target/release/resonance
+./scripts/install-desktop.sh     # optional: installs to ~/.local and adds a launcher entry
+```
+
+`packaging/build-linux.sh` builds the release packages (.tar.gz, .deb, .rpm and AppImage).
 
 ## License
 
-Resonance is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attributions. The text input is adapted from GPUI's example (Apache-2.0), and the Mona Sans font is © GitHub under the [SIL Open Font License](assets/fonts/OFL.txt). Every release ships a `THIRD_PARTY_LICENSES.md` listing the licenses of all the Rust libraries in the binary.
+[Apache-2.0](LICENSE). Attributions are in [NOTICE](NOTICE). Mona Sans is © GitHub, under the [SIL Open Font License](assets/fonts/OFL.txt). Each release includes `THIRD_PARTY_LICENSES.md` for the Rust dependencies.
 
-Resonance is an independent project and isn't affiliated with Navidrome, Subsonic, Discord or Apple.
+Resonance is not affiliated with Navidrome, Subsonic or Discord.

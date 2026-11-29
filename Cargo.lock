@@ -5092,6 +5092,7 @@ dependencies = [
  "ringbuf",
  "rubato",
  "rust-embed",
+ "rustfft",
  "serde",
  "serde_json",
  "souvlaki",

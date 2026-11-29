@@ -10,7 +10,7 @@ use gpui::{
 
 use crate::api::Playlist;
 use crate::config::{self, Settings, ThemePref};
-use crate::state::{self, AppState, Loadable, Route, load_into};
+use crate::state::{self, AppState, Loadable, Route};
 use crate::theme::{Theme, theme};
 use crate::ui::kit::{SmoothScroll, icon, icon_btn};
 use crate::ui::menu::{MenuItem, MenuState, render_menu};
@@ -36,7 +36,6 @@ pub struct Shell {
     history: Vec<(Route, AnyView)>,
     pos: usize,
     search: Entity<TextInput>,
-    search_page: Option<Entity<SearchPage>>,
     search_task: Option<Task<()>>,
     playlists: Loadable<Vec<Playlist>>,
     player_bar: Entity<PlayerBar>,
@@ -108,18 +107,23 @@ impl Shell {
             let q = input.read(cx).content.to_string();
             cx.notify(); // the clear button shows while there's text
             match ev {
-                InputEvent::Submit => this.search_now(q, cx),
+                InputEvent::Submit => {
+                    crate::search::remember(&q);
+                    // Enter: done typing, so get the drawer out of the way of the results
+                    this.drawer_open = false;
+                    this.search_now(q, cx)
+                }
                 InputEvent::Changed => {
                     // debounce typing
                     this.search_task = Some(cx.spawn(async move |this, cx| {
-                        cx.background_executor().timer(Duration::from_millis(260)).await;
+                        cx.background_executor().timer(Duration::from_millis(170)).await;
                         let _ = this.update(cx, |this, cx| this.search_now(q, cx));
                     }));
                 }
             }
         })
         .detach();
-        load_into(cx, |c| c.playlists(), |v: &mut Self| &mut v.playlists);
+        Self::fetch_playlists(cx);
         let home: AnyView = cx.new(HomePage::new).into();
         let home_keep = home.clone();
         let focus = cx.focus_handle();
@@ -128,7 +132,6 @@ impl Shell {
             history: vec![(Route::Home, home)],
             pos: 0,
             search,
-            search_page: None,
             search_task: None,
             playlists: Loadable::Loading,
             player_bar: cx.new(PlayerBar::new),
@@ -202,7 +205,53 @@ impl Shell {
     }
 
     pub fn reload_playlists(&mut self, cx: &mut Context<Self>) {
-        load_into(cx, |c| c.playlists(), |v: &mut Self| &mut v.playlists);
+        Self::fetch_playlists(cx);
+    }
+
+    fn fetch_playlists(cx: &mut Context<Self>) {
+        crate::state::fetch(
+            cx,
+            |c| c.playlists(),
+            |this: &mut Self, res, _| {
+                this.playlists = match res {
+                    Ok(v) => {
+                        // search matches your playlists by name
+                        crate::ui::pages::search::set_playlists(&v);
+                        Loadable::Ready(v)
+                    }
+                    Err(e) => Loadable::Failed(e.to_string()),
+                };
+            },
+        );
+    }
+
+    /// Debug: opens the sidebar the way the rail's search button does, then types
+    /// `q` into the search box a letter at a time, like a person.
+    #[cfg(debug_assertions)]
+    pub fn debug_type_search(&mut self, q: String, cx: &mut Context<Self>) {
+        if self.forced_compact {
+            self.drawer_open = true;
+        }
+        cx.notify();
+        let input = self.search.clone();
+        cx.spawn(async move |_, cx| {
+            for n in 1..=q.chars().count() {
+                cx.background_executor().timer(Duration::from_millis(140)).await;
+                let text: String = q.chars().take(n).collect();
+                let _ = input.update(cx, |s, cx| {
+                    s.set_text(&text, cx);
+                    cx.emit(InputEvent::Changed);
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Puts `q` in the search box and searches (a recent search clicked).
+    pub fn run_search(&mut self, q: String, cx: &mut Context<Self>) {
+        self.search.update(cx, |s, cx| s.set_text(&q, cx));
+        self.search_task = None;
+        self.search_now(q, cx);
     }
 
     pub fn open_popover(&mut self, at: state::PopAt, content: state::PopoverContent, cx: &mut Context<Self>) {
@@ -271,6 +320,10 @@ impl Shell {
             return;
         }
         crate::ui::tracks::clear_active();
+        // leaving search for a result: that query was worth keeping
+        if let Route::Search(q) = self.current() {
+            crate::search::remember(q);
+        }
         let view: AnyView = match route.clone() {
             Route::Home => self.home.clone(),
             Route::Mix(id) => cx.new(|cx| MixPage::new(id, cx)).into(),
@@ -291,29 +344,47 @@ impl Shell {
             Route::Playlists => cx.new(PlaylistsPage::new).into(),
             Route::Playlist(id) => cx.new(|cx| PlaylistPage::new(id, cx)).into(),
             Route::Favourites => cx.new(FavouritesPage::new).into(),
-            Route::Search(q) => {
-                let page = cx.new(|cx| SearchPage::new(q, cx));
-                self.search_page = Some(page.clone());
-                page.into()
-            }
+            Route::Search(q) => cx.new(|cx| SearchPage::new(q, cx)).into(),
         };
         self.history.truncate(self.pos + 1);
         self.history.push((route, view));
         self.pos = self.history.len() - 1;
         self.nav_gen += 1;
+        self.sync_search_box(cx);
         cx.notify();
+    }
+
+    /// The search box shows the current page's query: it empties when you open a
+    /// result or go anywhere else, and Back to a search brings its query back.
+    fn sync_search_box(&mut self, cx: &mut Context<Self>) {
+        let q = match self.current() {
+            Route::Search(q) => q.clone(),
+            _ => {
+                // a search still waiting out the typing debounce would pull you back
+                self.search_task = None;
+                String::new()
+            }
+        };
+        if self.search.read(cx).content.as_ref() != q {
+            self.search.update(cx, |s, cx| s.set_text(&q, cx));
+        }
     }
 
     fn search_now(&mut self, q: String, cx: &mut Context<Self>) {
         self.search_task = None;
         // keep typing on the same results page instead of stacking history
-        if let (Route::Search(_), Some(page)) = (self.current().clone(), self.search_page.clone()) {
+        let page = self.history[self.pos].1.clone().downcast::<SearchPage>().ok();
+        if let (Route::Search(_), Some(page)) = (self.current().clone(), page) {
             page.update(cx, |p, cx| p.set_query(q.clone(), cx));
             self.history[self.pos].0 = Route::Search(q);
             return cx.notify();
         }
         if !q.trim().is_empty() {
+            // results arriving while you type in the drawer (narrow windows) mustn't
+            // close it under your fingers: navigating normally closes the drawer
+            let keep = self.drawer_open;
             self.navigate(Route::Search(q), cx);
+            self.drawer_open = keep;
         }
     }
 
@@ -321,6 +392,7 @@ impl Shell {
         if self.pos > 0 {
             self.pos -= 1;
             self.nav_gen += 1;
+            self.sync_search_box(cx);
             cx.notify();
         }
     }
@@ -329,6 +401,7 @@ impl Shell {
         if self.pos + 1 < self.history.len() {
             self.pos += 1;
             self.nav_gen += 1;
+            self.sync_search_box(cx);
             cx.notify();
         }
     }

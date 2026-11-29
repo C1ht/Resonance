@@ -129,6 +129,14 @@ fn debug_hooks(cx: &mut Context<Root>) {
             state::navigate(r, cx);
         }
     }
+    // types into the sidebar search (opening the drawer in narrow windows) once laid out
+    if let Some(q) = var("RESONANCE_TYPE_SEARCH") {
+        cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(Duration::from_millis(1500)).await;
+            let _ = cx.update(|cx| state::with_shell_pub(cx, move |shell, cx| shell.debug_type_search(q, cx)));
+        })
+        .detach();
+    }
     if let Some(id) = var("RESONANCE_PLAY") {
         let seek: Option<f64> = var("RESONANCE_SEEK").and_then(|s| s.parse().ok());
         let track: usize = var("RESONANCE_TRACK").and_then(|s| s.parse().ok()).unwrap_or(1);

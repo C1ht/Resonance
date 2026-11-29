@@ -138,6 +138,7 @@ fn decoder_opts() -> AudioDecoderOptions {
 fn open_track(id: String, url: &str, ext: Option<String>) -> Result<Opened, OpenErr> {
     let fail = |message: String, unsupported: bool| OpenErr { id: id.clone(), message, unsupported };
     let (src, ctype, progress) = HttpSource::open(url).map_err(|m| fail(m, false))?;
+    super::source::remember(&id, &progress);
     let byte_len = src.len();
     let mss = MediaSourceStream::new(Box::new(src), Default::default());
     let mut hint = Hint::new();
@@ -178,6 +179,44 @@ fn open_track(id: String, url: &str, ext: Option<String>) -> Result<Opened, Open
         exact: false,
     };
     Ok(Opened { id, format_info, progress, format, decoder, params, track_id, rate, tb, dur })
+}
+
+/// Decodes a whole file in memory to mid ((L+R)/2) and side ((L-R)/2)
+/// channels, for analysis (the lyrics word timing). Mono files have a silent
+/// side. Returns (sample rate, mid, side).
+pub fn decode_mid_side(bytes: Vec<u8>) -> Option<(u32, Vec<f32>, Vec<f32>)> {
+    let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(bytes)), Default::default());
+    let mut format = symphonia::default::get_probe().probe(&Hint::new(), mss, FormatOptions::default(), MetadataOptions::default()).ok()?;
+    let track = format.default_track(TrackType::Audio)?;
+    let params = track.codec_params.as_ref().and_then(|p| p.audio()).cloned()?;
+    let track_id = track.id;
+    let rate = params.sample_rate?;
+    let mut decoder = codecs().make_audio_decoder(&params, &decoder_opts()).ok()?;
+    let (mut mid, mut side, mut scratch) = (Vec::new(), Vec::new(), Vec::new());
+    loop {
+        let packet = match format.next_packet() {
+            Ok(Some(p)) => p,
+            Ok(None) | Err(SymError::IoError(_)) => break,
+            Err(SymError::ResetRequired) => {
+                decoder = codecs().make_audio_decoder(&params, &decoder_opts()).ok()?;
+                continue;
+            }
+            Err(_) => break,
+        };
+        if packet.track_id != track_id {
+            continue;
+        }
+        let Ok(buf) = decoder.decode(&packet) else { continue };
+        let ch = buf.spec().channels().count().max(1);
+        scratch.resize(buf.samples_interleaved(), 0.0);
+        buf.copy_to_slice_interleaved(&mut scratch[..]);
+        for f in scratch.chunks_exact(ch) {
+            let (l, r) = if ch == 1 { (f[0], f[0]) } else { (f[0], f[1]) };
+            mid.push((l + r) * 0.5);
+            side.push((l - r) * 0.5);
+        }
+    }
+    (!mid.is_empty()).then_some((rate, mid, side))
 }
 
 fn make_resampler(in_rate: u32, out_rate: u32, speed: f64) -> Async<f32> {

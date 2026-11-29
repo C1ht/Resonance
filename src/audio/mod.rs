@@ -6,6 +6,8 @@ mod engine;
 pub mod eq;
 mod output;
 mod source;
+pub use engine::decode_mid_side;
+pub use source::{Recent, recent};
 
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};

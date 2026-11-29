@@ -17,11 +17,13 @@ mod preview;
 mod radio_browser;
 mod recommend;
 mod scrobbler;
+mod search;
 mod state;
 mod stations;
 mod theme;
 mod tray;
 mod ui;
+mod vocals;
 mod windows;
 
 use std::borrow::Cow;

@@ -9,7 +9,7 @@
 
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use symphonia::core::io::MediaSource;
@@ -42,6 +42,8 @@ struct Inner {
     done: AtomicBool,
     cancel: AtomicBool,
     error: Mutex<Option<String>>,
+    /// The length is known: the whole file is kept (not a live stream).
+    sized: bool,
 }
 
 /// Download progress, shared with the engine so it can report the exact
@@ -55,6 +57,51 @@ impl Progress {
     }
     pub fn done(&self) -> bool {
         self.0.done.load(Ordering::Acquire) && self.0.error.lock().map(|e| e.is_none()).unwrap_or(false)
+    }
+    /// A copy of the whole file once it has fully arrived (not for live streams).
+    fn snapshot(&self) -> Option<Vec<u8>> {
+        if !self.done() || self.0.cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        let d = self.0.data.lock().ok()?;
+        (d.base == 0 && !d.bytes.is_empty()).then(|| d.bytes.clone())
+    }
+}
+
+/// The songs the engine has open, so other parts of the app (the lyrics word
+/// timing) can read a song's audio without downloading it again. Weak: the
+/// bytes go away with the engine's track, as before.
+static RECENT: Mutex<Vec<(String, Weak<Inner>)>> = Mutex::new(Vec::new());
+const RECENT_KEEP: usize = 4;
+
+pub fn remember(id: &str, p: &Progress) {
+    let Ok(mut r) = RECENT.lock() else { return };
+    r.retain(|(i, w)| i != id && w.strong_count() > 0);
+    r.push((id.to_string(), Arc::downgrade(&p.0)));
+    let extra = r.len().saturating_sub(RECENT_KEEP);
+    r.drain(..extra);
+}
+
+/// What the engine has of a song's file.
+pub enum Recent {
+    /// the whole file
+    Ready(Vec<u8>),
+    /// still arriving: worth waiting for
+    Downloading,
+    /// not open, or streamed without a known length (bytes aren't kept)
+    Unavailable,
+}
+
+pub fn recent(id: &str) -> Recent {
+    let Some(inner) = RECENT.lock().ok().and_then(|r| r.iter().rev().find(|(i, _)| i == id).and_then(|(_, w)| w.upgrade())) else {
+        return Recent::Unavailable;
+    };
+    if !inner.sized || inner.cancel.load(Ordering::Relaxed) || inner.error.lock().map(|e| e.is_some()).unwrap_or(true) {
+        return Recent::Unavailable;
+    }
+    match Progress(inner).snapshot() {
+        Some(b) => Recent::Ready(b),
+        None => Recent::Downloading,
     }
 }
 
@@ -94,6 +141,7 @@ impl HttpSource {
             done: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
             error: Mutex::new(None),
+            sized: len.is_some(),
         });
         let w = inner.clone();
         std::thread::Builder::new()
@@ -137,6 +185,7 @@ impl HttpSource {
             done: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
             error: Mutex::new(None),
+            sized: len.is_some(),
         });
         let w = inner.clone();
         std::thread::Builder::new()
