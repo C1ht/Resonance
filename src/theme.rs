@@ -3,6 +3,10 @@
 //! surface. In dark mode depth comes from lighter surfaces (shadows barely
 //! show on near-black): bg < panel < panel_2 < elev < menu_bg (overlays).
 
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::time::{Duration, Instant};
+
 use gpui::{App, Global, Hsla};
 
 use crate::color::{oklch, oklcha};
@@ -106,14 +110,12 @@ impl Theme {
     }
 
     pub fn for_pref(pref: ThemePref, cx: &App) -> Self {
-        match pref {
-            ThemePref::Dark => Self::dark(),
-            ThemePref::Light => Self::light(),
-            ThemePref::System => match cx.window_appearance() {
-                gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark => Self::dark(),
-                _ => Self::light(),
-            },
-        }
+        let dark = match pref {
+            ThemePref::Dark => true,
+            ThemePref::Light => false,
+            ThemePref::System => system_dark(cx),
+        };
+        if dark { Self::dark() } else { Self::light() }
     }
 
     /// Re-reads the preference and applies it (also when the desktop switches, for System).
@@ -123,6 +125,52 @@ impl Theme {
         cx.set_global(t);
         cx.refresh_windows();
     }
+}
+
+/// Whether the desktop asks for dark mode (on Linux GPUI reads the
+/// xdg-desktop-portal `color-scheme` setting and follows its changes).
+/// Until GPUI's first report arrives, the value read at startup (see `portal`) stands in.
+pub fn system_dark(cx: &App) -> bool {
+    if SYNCED.load(Ordering::Relaxed) {
+        return is_dark(cx.window_appearance()); // live, also while no window is open
+    }
+    match SYSTEM_DARK.load(Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => is_dark(cx.window_appearance()),
+    }
+}
+
+/// 0 unknown, 1 dark, 2 light.
+static SYSTEM_DARK: AtomicU8 = AtomicU8::new(0);
+/// GPUI's reports can be trusted (it has heard from the portal).
+static SYNCED: AtomicBool = AtomicBool::new(false);
+static STARTED: OnceLock<Instant> = OnceLock::new();
+
+/// The value read from the portal at startup.
+pub fn set_system_dark(dark: bool) {
+    STARTED.get_or_init(Instant::now);
+    SYSTEM_DARK.store(if dark { 1 } else { 2 }, Ordering::Relaxed);
+}
+
+/// A light/dark report from GPUI; false if it should be ignored. Before GPUI
+/// hears from the portal it reports its default (light), so reports only count
+/// once one agrees with the startup read (or after a few seconds, in case the
+/// desktop switched in between).
+pub fn system_report(dark: bool) -> bool {
+    let known = SYSTEM_DARK.load(Ordering::Relaxed);
+    let agrees = known == 0 || (known == 1) == dark;
+    let late = STARTED.get().is_none_or(|t| t.elapsed() > Duration::from_secs(3));
+    if !SYNCED.load(Ordering::Relaxed) && !agrees && !late {
+        return false;
+    }
+    SYNCED.store(true, Ordering::Relaxed);
+    SYSTEM_DARK.store(if dark { 1 } else { 2 }, Ordering::Relaxed);
+    true
+}
+
+pub fn is_dark(a: gpui::WindowAppearance) -> bool {
+    matches!(a, gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark)
 }
 
 /// The current theme.

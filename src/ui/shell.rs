@@ -406,8 +406,16 @@ impl Shell {
         }
     }
 
-    fn toggle_theme(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let pref = if theme(cx).dark { ThemePref::Light } else { ThemePref::Dark };
+    pub fn toggle_theme(&mut self, cx: &mut Context<Self>) {
+        let dark = !theme(cx).dark;
+        // landing on the desktop's own look goes back to following it
+        let pref = if dark == crate::theme::system_dark(cx) {
+            ThemePref::System
+        } else if dark {
+            ThemePref::Dark
+        } else {
+            ThemePref::Light
+        };
         self.switch_theme(pref, cx);
     }
 
@@ -416,7 +424,21 @@ impl Shell {
     pub fn switch_theme(&mut self, pref: ThemePref, cx: &mut Context<Self>) {
         config::update_settings(|s| s.theme = pref);
         let target = Theme::for_pref(pref, cx);
-        if target.dark == theme(cx).dark {
+        // compare with where a running transition is heading, not what's on screen
+        let heading = match self.theme_anim {
+            Some((_, _, t, false)) => t.dark,
+            _ => theme(cx).dark,
+        };
+        if target.dark == heading {
+            if self.theme_anim.is_none() {
+                cx.set_global(target);
+                cx.refresh_windows();
+            }
+            return;
+        }
+        if matches!(self.theme_anim, Some((_, _, _, false))) {
+            // turned back before the switch: no transition at all
+            self.theme_anim = None;
             cx.set_global(target);
             return cx.refresh_windows();
         }
@@ -893,7 +915,7 @@ impl Shell {
                         17.,
                         t.text_2,
                         &t,
-                        cx.listener(|this, _, w, cx| this.toggle_theme(w, cx)),
+                        cx.listener(|this, _, _, cx| this.toggle_theme(cx)),
                     )),
             )
     }
@@ -1022,7 +1044,7 @@ impl Render for Shell {
             if e >= GROW && !switched {
                 cx.set_global(target);
                 self.theme_anim = Some((origin, start, target, true));
-                window.refresh();
+                cx.refresh_windows(); // the mini player too
             }
             if e >= GROW + FADE {
                 self.theme_anim = None;

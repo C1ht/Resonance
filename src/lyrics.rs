@@ -447,7 +447,7 @@ fn from_lrclib(song: &Song) -> Vec<Found> {
 /// Best lyrics for a song, or None. Blocking: call from the background executor.
 pub fn resolve(c: &Client, song: &Song, online: bool, words: crate::config::WordSync) -> Option<Lyrics> {
     use crate::config::WordSync;
-    let finish = |mut f: Found, source| {
+    let finish = |#[allow(unused_mut)] mut f: Found, source| {
         // debug: drop word timing to exercise the estimate (RESONANCE_LINES_ONLY=1)
         #[cfg(debug_assertions)]
         if std::env::var_os("RESONANCE_LINES_ONLY").is_some() {

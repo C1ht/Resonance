@@ -13,6 +13,7 @@ mod notify;
 mod offline;
 mod palette;
 mod player;
+mod portal;
 mod preview;
 mod radio_browser;
 mod recommend;
@@ -62,6 +63,7 @@ impl AssetSource for Assets {
 }
 
 fn main() {
+    let scheme = portal::color_scheme(); // overlaps with GPUI's startup
     gpui_platform::application()
         .with_assets(Assets)
         .with_http_client(Arc::new(reqwest_client::ReqwestClient::user_agent("Resonance").expect("http client")))
@@ -74,6 +76,9 @@ fn main() {
             }
 
             let settings: Settings = config::load("settings.json");
+            if let Some(dark) = scheme.wait() {
+                theme::set_system_dark(dark);
+            }
             cx.set_global(Theme::for_pref(settings.theme, cx));
             let player = Player::new(cx, settings.volume);
             let bus = cx.new(|_| ui::dialogs::Bus);
@@ -100,6 +105,6 @@ fn main() {
             tray::init(cx);
             tray::set_enabled(settings.tray, cx);
             discord::init(cx);
-            windows::show_main(cx);
+            windows::show_main_now(cx);
         });
 }

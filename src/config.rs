@@ -55,10 +55,10 @@ impl Session {
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ThemePref {
-    #[default]
     Dark,
     Light,
-    /// Follow the desktop's light/dark setting.
+    /// Follow the desktop's light/dark setting (the portal's color-scheme).
+    #[default]
     System,
 }
 
@@ -166,7 +166,7 @@ pub struct AudioMuseConfig {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: ThemePref::Dark,
+            theme: ThemePref::System,
             volume: 0.8,
             queue_open: false,
             online_lyrics: true,

@@ -17,7 +17,22 @@ pub struct Root {
 impl Root {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         // "System" theme follows the desktop's light/dark switch
-        window.observe_window_appearance(|_, cx| crate::theme::Theme::apply(cx)).detach();
+        window
+            .observe_window_appearance(|window, cx| {
+                if !crate::theme::system_report(crate::theme::is_dark(window.appearance())) {
+                    return;
+                }
+                let pref = crate::config::load::<crate::config::Settings>("settings.json").theme;
+                if pref != crate::config::ThemePref::System {
+                    return;
+                }
+                if cx.global::<crate::state::AppState>().shell.is_some() {
+                    state::switch_theme(pref, cx);
+                } else {
+                    crate::theme::Theme::apply(cx); // login screen: no transition to run
+                }
+            })
+            .detach();
         // song notifications only show while the window is in the background
         crate::notify::WINDOW_ACTIVE.store(window.is_window_active(), std::sync::atomic::Ordering::Relaxed);
         cx.observe_window_activation(window, |_, window, _| {
@@ -237,8 +252,7 @@ fn debug_hooks(cx: &mut Context<Root>) {
         cx.spawn(async move |_, cx| {
             cx.background_executor().timer(Duration::from_millis(2500)).await;
             let _ = cx.update(|cx| {
-                let pref = if crate::theme::theme(cx).dark { crate::config::ThemePref::Light } else { crate::config::ThemePref::Dark };
-                state::switch_theme(pref, cx);
+                state::with_shell_pub(cx, |shell, cx| shell.toggle_theme(cx));
             });
         })
         .detach();

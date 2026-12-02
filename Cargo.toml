@@ -41,6 +41,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 [target.'cfg(target_os = "linux")'.dependencies]
 # desktop notifications on song change (already pulled in by GPUI)
 notify-rust = "4.19"
+# reading the portal's light/dark setting at startup (already pulled in by GPUI)
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 # tray icon (StatusNotifierItem)
 ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
 

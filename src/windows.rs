@@ -47,7 +47,10 @@ pub fn show_main(cx: &mut App) {
     cx.defer(show_main_now);
 }
 
-fn show_main_now(cx: &mut App) {
+/// Opens the main window right away. At startup, call this rather than
+/// [`show_main`]: a deferred call made inside `run` only runs when something else
+/// wakes the event loop (a timer, input), which held the first window back by seconds.
+pub fn show_main_now(cx: &mut App) {
     if let Some(h) = cx.global::<Windows>().main {
         if h.update(cx, |_, window, _| window.activate_window()).is_ok() {
             return;
