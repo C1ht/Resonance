@@ -1,6 +1,6 @@
 # Maintainer: C1ht <https://github.com/C1ht>
 pkgname=resonance
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Fast, native Subsonic / Navidrome music player"
 arch=('x86_64')
