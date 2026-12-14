@@ -35,11 +35,13 @@ pub struct TrackOpts {
     pub edit: Option<PlaylistEdit>,
     /// Albums: a heading before each disc when there's more than one.
     pub disc_headers: bool,
+    /// Clicking a song's title opens its album (off on the album page itself).
+    pub title_links: bool,
 }
 
 impl TrackOpts {
     pub fn new(show_album: bool, show_cover: bool, numbering: Numbering, source: Option<String>) -> Self {
-        Self { show_album, show_cover, numbering, source, edit: None, disc_headers: false }
+        Self { show_album, show_cover, numbering, source, edit: None, disc_headers: false, title_links: true }
     }
 }
 
@@ -241,6 +243,7 @@ pub fn track_list(id: &str, songs: Arc<Vec<Song>>, opts: TrackOpts, scroll: &Smo
         let (play_list, play_source) = (list.clone(), source.clone());
         let hover = t.hover;
         let album_id = s.album_id.clone();
+        let title_album = s.album_id.clone().filter(|_| opts.title_links);
         let title_color = if is_cur { t.accent } else { t.text };
         let starred = state::starred(&s.id, &s.starred, cx);
         let star_id = s.id.clone();
@@ -390,10 +393,18 @@ pub fn track_list(id: &str, songs: Arc<Vec<Song>>, opts: TrackOpts, scroll: &Smo
                             .min_w_0()
                             .child(
                                 div()
+                                    .id(ElementId::Name(format!("{id}-ti-{i}").into()))
+                                    .min_w_0()
                                     .text_size(px(14.5))
                                     .font_weight(gpui::FontWeight::MEDIUM)
                                     .text_color(title_color)
                                     .truncate()
+                                    .when_some(title_album, |d, a| {
+                                        d.cursor_pointer().hover(|s| s.underline()).on_click(move |_, _, cx| {
+                                            cx.stop_propagation();
+                                            state::navigate(Route::Album(a.clone()), cx);
+                                        })
+                                    })
                                     .child(s.title.clone()),
                             )
                             .when(crate::offline::is_downloaded(&s.id), |d| d.child(icon("downloaded", 13., t.accent)))

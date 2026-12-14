@@ -86,6 +86,7 @@ impl Render for AlbumPage {
                         {
                             let mut o = TrackOpts::new(false, false, Numbering::Track, Some(a.name.clone()));
                             o.disc_headers = true;
+                            o.title_links = false;
                             o
                         },
                         &self.scroll,
