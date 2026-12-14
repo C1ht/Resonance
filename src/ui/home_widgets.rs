@@ -51,7 +51,9 @@ pub fn mix_cover(m: &Mix, size: Pixels, radius: f32, cx: &App) -> AnyElement {
                 .pb(px(10.))
                 .text_color(gpui::white())
                 .font_weight(gpui::FontWeight::EXTRA_BOLD)
-                .text_size(size * 0.11)
+                // half pixels only: GPUI keeps every glyph size it rasterises, and the card
+                // width animates with the panels
+                .text_size(px((f32::from(size) * 0.22).round() / 2.))
                 .child(m.title.clone()),
         );
     }
@@ -166,7 +168,7 @@ pub fn station_card(st: &Station, w: Pixels, cx: &App) -> AnyElement {
                         .left(px(12.))
                         .right(px(12.))
                         .bottom(px(11.))
-                        .text_size(px((f32::from(w) * 0.12).clamp(16., 22.)))
+                        .text_size(px(((f32::from(w) * 0.24).round() / 2.).clamp(16., 22.)))
                         .line_height(px((f32::from(w) * 0.13).clamp(18., 24.)))
                         .font_weight(gpui::FontWeight::EXTRA_BOLD)
                         .child(name),

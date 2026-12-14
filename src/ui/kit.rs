@@ -278,10 +278,17 @@ pub fn cover(id: Option<&str>, size: u32, radius: f32, cx: &App) -> AnyElement {
         div().size_full().rounded(r).bg(t.panel_2).flex().items_center().justify_center().child(icon("music", 28., t.text_3)).into_any_element()
     };
     if let Some(path) = id.and_then(crate::offline::local_cover) {
-        return img(path).size_full().rounded(r).object_fit(ObjectFit::Cover).with_fallback(placeholder).into_any_element();
+        return img(path)
+            .image_cache(&super::cover_cache::get(cx))
+            .size_full()
+            .rounded(r)
+            .object_fit(ObjectFit::Cover)
+            .with_fallback(placeholder)
+            .into_any_element();
     }
     match (id, state::client(cx)) {
         (Some(id), Some(c)) => img(c.cover_url(id, size))
+            .image_cache(&super::cover_cache::get(cx))
             .size_full()
             .rounded(r)
             .object_fit(ObjectFit::Cover)
@@ -306,10 +313,12 @@ pub fn cover_corners(id: Option<&str>, size: u32, corner: usize, radius: f32, cx
         }
     }
     match (id, state::client(cx)) {
-        (Some(id), Some(c)) => round(img(c.cover_url(id, size)).size_full().object_fit(ObjectFit::Cover), corner, r)
-            .with_loading(move || round(div().size_full().bg(t.panel_2), corner, r).into_any_element())
-            .with_fallback(move || round(div().size_full().bg(t.panel_2), corner, r).into_any_element())
-            .into_any_element(),
+        (Some(id), Some(c)) => {
+            round(img(c.cover_url(id, size)).image_cache(&super::cover_cache::get(cx)).size_full().object_fit(ObjectFit::Cover), corner, r)
+                .with_loading(move || round(div().size_full().bg(t.panel_2), corner, r).into_any_element())
+                .with_fallback(move || round(div().size_full().bg(t.panel_2), corner, r).into_any_element())
+                .into_any_element()
+        }
         _ => round(div().size_full().bg(t.panel_2), corner, r).into_any_element(),
     }
 }

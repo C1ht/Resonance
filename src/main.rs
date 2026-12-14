@@ -98,6 +98,7 @@ fn main() {
             });
             let preview = preview::Preview::new(cx);
             cx.global_mut::<AppState>().preview = Some(preview);
+            ui::cover_cache::init(cx);
             ui::text_input::bind_keys(cx);
             stations::watch(cx);
 

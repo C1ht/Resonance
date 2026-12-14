@@ -102,6 +102,13 @@ impl NowPlaying {
                 if let Ok((p, aura)) = res {
                     this.palette = Some(p);
                     if let Some(layers) = aura {
+                        // a set still fading out (quick skips, or songs that changed while
+                        // Now Playing was closed) would be overwritten and its textures leaked
+                        if let Some(prev) = this.aura_prev.take() {
+                            for img in prev {
+                                cx.drop_image(img, None);
+                            }
+                        }
                         // the old layers fade out under the new ones
                         if let Some((old, _)) = this.aura.take() {
                             this.aura_prev = Some(old);

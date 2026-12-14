@@ -1,3 +1,4 @@
+pub mod cover_cache;
 pub mod dialogs;
 pub mod equalizer;
 pub mod home_widgets;
