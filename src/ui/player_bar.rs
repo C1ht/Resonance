@@ -991,7 +991,11 @@ impl PlayerBar {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(div().text_size(px(14.)).font_weight(gpui::FontWeight::SEMIBOLD).truncate().child(title))
+                    .child(crate::ui::kit::title_link(
+                        "mini-title",
+                        song.as_ref().and_then(|s| s.album_id.as_deref()),
+                        div().text_size(px(14.)).font_weight(gpui::FontWeight::SEMIBOLD).truncate().child(title),
+                    ))
                     .child(sub),
             )
             .when(radio.is_none(), |d| d.child(btn("mini-prev", "prev", Player::prev)))

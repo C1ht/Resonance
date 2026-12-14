@@ -518,7 +518,15 @@ fn top_card(top: &Top, songs: &Arc<Vec<Song>>, query: &str, t: &Theme, cx: &App)
         .on_click(open)
         .on_mouse_down(gpui::MouseButton::Right, menu)
         .child(div().size(px(96.)).flex_none().child(cover(art_id.as_deref(), 300, radius, cx)))
-        .child(div().mt(px(18.)).text_size(px(28.)).font_weight(gpui::FontWeight::EXTRA_BOLD).text_color(t.text).truncate().child(name))
+        .child(div().mt(px(18.)).child(crate::ui::kit::title_link(
+            "top-title",
+            // a song's name opens its album; other kinds open from the card itself
+            match top {
+                Top::Song(s) => s.album_id.as_deref(),
+                _ => None,
+            },
+            div().text_size(px(28.)).font_weight(gpui::FontWeight::EXTRA_BOLD).text_color(t.text).truncate().child(name),
+        )))
         .child(
             div()
                 .mt(px(6.))

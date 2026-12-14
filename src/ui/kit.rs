@@ -335,6 +335,19 @@ pub fn probe(cell: BoundsCell) -> impl IntoElement {
 }
 
 /// A song's artists, each name its own link.
+/// A song title that opens the song's album. Pass the styled text; only its letters are the link
+/// (it sits in a flex row), and the click doesn't reach the row or card underneath.
+pub fn title_link(id: impl Into<SharedString>, album_id: Option<&str>, text: gpui::Div) -> AnyElement {
+    let album_id = album_id.map(str::to_string);
+    let link = text.id(ElementId::Name(id.into())).min_w_0().when_some(album_id, |d, a| {
+        d.cursor_pointer().hover(|s| s.underline()).on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            state::navigate(Route::Album(a.clone()), cx);
+        })
+    });
+    div().max_w_full().min_w_0().flex().child(link).into_any_element()
+}
+
 pub fn artist_links(id: &str, song: &crate::api::Song, size: f32, color: Hsla) -> AnyElement {
     names_links(id, song.artist_name(), &song.artists, song.artist_id.as_deref(), size, color)
 }

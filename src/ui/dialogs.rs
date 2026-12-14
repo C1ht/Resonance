@@ -375,7 +375,7 @@ impl Render for SongInfo {
             format!("track {} dB · album {} dB", f(r.track_gain), f(r.album_gain))
         });
         let rows: Vec<(&str, Option<gpui::AnyElement>)> = vec![
-            ("Title", Some(div().child(s.title.clone()).into_any_element())),
+            ("Title", Some(crate::ui::kit::title_link("info-title", s.album_id.as_deref(), div().truncate().child(s.title.clone())))),
             ("Artist", Some(crate::ui::kit::artist_links("info-artist", s, 14., t.text))),
             ("Album", s.album.clone().map(|a| div().child(a).into_any_element())),
             (

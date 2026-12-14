@@ -222,7 +222,11 @@ impl PlaylistAdder {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_size(px(14.5)).font_weight(gpui::FontWeight::MEDIUM).truncate().child(s.title.clone()))
+                    .child(crate::ui::kit::title_link(
+                        format!("rec-ti-{}", s.id),
+                        s.album_id.as_deref(),
+                        div().text_size(px(14.5)).font_weight(gpui::FontWeight::MEDIUM).truncate().child(s.title.clone()),
+                    ))
                     .child(crate::ui::kit::artist_links(&format!("rec-ar-{}", s.id), s, 13., t.text_2)),
             )
             .child(div().flex_1().min_w_0().text_size(px(13.5)).text_color(t.text_2).truncate().child(s.album.clone().unwrap_or_default()))

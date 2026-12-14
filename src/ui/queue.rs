@@ -113,14 +113,16 @@ impl Render for QueuePanel {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(
+                            .child(crate::ui::kit::title_link(
+                                format!("q-ti-{i}"),
+                                s.album_id.as_deref(),
                                 div()
                                     .text_size(px(14.))
                                     .font_weight(gpui::FontWeight::MEDIUM)
                                     .text_color(if is_cur { t.accent } else { t.text })
                                     .truncate()
                                     .child(s.title.clone()),
-                            )
+                            ))
                             .child(crate::ui::kit::artist_links(&format!("q-ar-{i}"), s, 12.5, t.text_2)),
                     )
                     .child(

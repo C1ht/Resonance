@@ -461,7 +461,11 @@ impl HomePage {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(div().text_size(px(14.)).font_weight(gpui::FontWeight::MEDIUM).truncate().child(s.title.clone()))
+                        .child(crate::ui::kit::title_link(
+                            format!("sp-ti-{i}"),
+                            s.album_id.as_deref(),
+                            div().text_size(px(14.)).font_weight(gpui::FontWeight::MEDIUM).truncate().child(s.title.clone()),
+                        ))
                         .child(div().text_size(px(12.5)).text_color(t.text_2).truncate().child(s.album.clone().unwrap_or_default())),
                 )
         });
