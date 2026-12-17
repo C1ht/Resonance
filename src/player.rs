@@ -47,6 +47,8 @@ const SLEEP_FADE: f32 = 8.0;
 pub struct Player {
     audio: Audio,
     media: Media,
+    /// Cover art id → local `file://` copy for MPRIS (None while it's being fetched / if it failed).
+    media_art: Option<(String, Option<String>)>,
     client: Option<Arc<Client>>,
 
     pub queue: Vec<Song>,
@@ -110,6 +112,7 @@ impl Player {
         let player = cx.new(|_| Player {
             audio,
             media,
+            media_art: None,
             client: None,
             queue: Vec::new(),
             index: None,
@@ -362,7 +365,7 @@ impl Player {
         self.audio.volume(if self.muted { 0. } else { self.volume * self.volume });
         self.audio.load(&id, station.stream_url.clone(), None, 0., true);
         self.radio = Some(station);
-        self.push_media();
+        self.push_media(cx);
         cx.emit(PlayerEvent::Track);
         cx.notify();
     }
@@ -605,7 +608,7 @@ impl Player {
             self.announce(&song, cx);
         }
         self.mark_dirty();
-        self.push_media();
+        self.push_media(cx);
         cx.emit(PlayerEvent::Track);
         cx.notify();
     }
@@ -643,7 +646,7 @@ impl Player {
         self.preloaded = None;
         self.playing = false;
         self.position = 0.0;
-        self.push_media();
+        self.push_media(cx);
         cx.emit(PlayerEvent::State);
         cx.notify();
     }
@@ -682,7 +685,7 @@ impl Player {
         if self.loaded.as_deref() == self.current().map(|s| s.id.as_str()) {
             self.audio.seek(pos);
         }
-        self.push_media();
+        self.push_media(cx);
         cx.notify();
     }
 
@@ -747,7 +750,7 @@ impl Player {
                     self.duration = dur;
                 }
                 self.buffering = false;
-                self.push_media();
+                self.push_media(cx);
                 cx.notify();
             }
             AudioEvent::Time { id, pos, dur } => {
@@ -769,7 +772,7 @@ impl Player {
                 self.playing = playing;
                 self.buffering = false;
                 self.position_at = Instant::now();
-                self.push_media();
+                self.push_media(cx);
                 cx.emit(PlayerEvent::State);
                 cx.notify();
             }
@@ -798,7 +801,7 @@ impl Player {
                     self.apply_gain();
                     self.announce(&song, cx);
                     self.mark_dirty();
-                    self.push_media();
+                    self.push_media(cx);
                     cx.emit(PlayerEvent::Track);
                     cx.notify();
                 }
@@ -878,6 +881,7 @@ impl Player {
             }
             Control::SeekTo(p) => self.seek(p, cx),
             Control::Volume(v) => self.set_volume(v as f32, cx),
+            Control::Raise => crate::windows::show_main(cx),
         }
     }
 
@@ -920,17 +924,19 @@ impl Player {
         }
     }
 
-    fn push_media(&mut self) {
+    fn push_media(&mut self, cx: &mut Context<Self>) {
         if let Some(r) = &self.radio {
             let name = r.name.clone();
             let playing = self.playing;
-            self.media.update(Some(&name), Some("Internet radio"), None, None, 0., playing, 0.);
+            self.media.update(Some(&name), Some("Internet radio"), None, crate::media::logo_url(), 0., playing, 0.);
             return;
         }
         let song = self.current().cloned();
-        let cover = match (&song, &self.client) {
-            (Some(s), Some(c)) => s.cover_art.as_ref().map(|id| c.cover_url(id, 512)),
-            _ => None,
+        // the song's cover; the app logo when it has none
+        let cover = match song.as_ref().map(|s| s.cover_art.clone()) {
+            Some(Some(art)) => self.media_cover(art, cx),
+            Some(None) => crate::media::logo_url().map(str::to_string),
+            None => None,
         };
         let (playing, pos, dur) = (self.playing, self.live_position(), self.duration);
         self.media.update(
@@ -942,6 +948,39 @@ impl Player {
             playing,
             pos,
         );
+    }
+
+    /// The MPRIS cover: a local file (widgets load `file://` reliably, and the server URL
+    /// carries the auth token). Fetched once per cover in the background, then pushed again.
+    fn media_cover(&mut self, art: String, cx: &mut Context<Self>) -> Option<String> {
+        if let Some((id, url)) = &self.media_art
+            && *id == art
+        {
+            return url.clone();
+        }
+        // already on disk: no round trip (and no logo flash before it)
+        if let Some(url) = crate::notify::cached_cover(&art).and_then(|p| crate::media::file_url(&p)) {
+            self.media_art = Some((art, Some(url.clone())));
+            return Some(url);
+        }
+        self.media_art = Some((art.clone(), None));
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let a = art.clone();
+            let url = cx
+                .background_executor()
+                .spawn(async move { crate::notify::cover_file(&a, client.as_deref()).and_then(|p| crate::media::file_url(&p)) })
+                .await;
+            let _ = this.update(cx, |p, cx| {
+                // still the same cover (the song may have changed meanwhile)
+                if p.media_art.as_ref().is_some_and(|(id, _)| *id == art) && url.is_some() {
+                    p.media_art = Some((art, url));
+                    p.push_media(cx);
+                }
+            });
+        })
+        .detach();
+        None
     }
 
     // ---- persistence -------------------------------------------------------

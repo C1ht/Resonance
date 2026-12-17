@@ -33,17 +33,25 @@ pub fn song_changed(song: &Song, client: Option<Arc<Client>>, cx: &mut gpui::App
         .detach();
 }
 
-/// A local file with the cover (downloaded copy, or fetched once into the cache).
-fn cover_file(art: &str, client: Option<&Client>) -> Option<std::path::PathBuf> {
-    if let Some(p) = crate::offline::local_cover(art) {
-        return Some(p);
-    }
+fn cache_path(art: &str) -> Option<std::path::PathBuf> {
     let dir = dirs::cache_dir()?.join("resonance-rust").join("notify");
     let safe: String = art.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
-    let path = dir.join(format!("{safe}.img"));
-    if path.exists() {
-        return Some(path);
+    Some(dir.join(format!("{safe}.img")))
+}
+
+/// The cover if it's already on disk (no network).
+pub fn cached_cover(art: &str) -> Option<std::path::PathBuf> {
+    crate::offline::local_cover(art).or_else(|| cache_path(art).filter(|p| p.exists()))
+}
+
+/// A local file with the cover (downloaded copy, or fetched once into the cache).
+/// Also used for the MPRIS art (blocking: call off the UI thread).
+pub fn cover_file(art: &str, client: Option<&Client>) -> Option<std::path::PathBuf> {
+    if let Some(p) = cached_cover(art) {
+        return Some(p);
     }
+    let path = cache_path(art)?;
+    let dir = path.parent()?.to_path_buf();
     let c = client?;
     let bytes = c.bytes(&c.cover_url(art, 256)).ok()?;
     std::fs::create_dir_all(&dir).ok()?;

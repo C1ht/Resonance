@@ -16,6 +16,8 @@ pub enum Control {
     SeekBy(f64),
     SeekTo(f64),
     Volume(f64),
+    /// "Show the player" (clicking the app in a media widget)
+    Raise,
 }
 
 pub struct Media {
@@ -29,6 +31,8 @@ impl Media {
         if std::env::var_os("RESONANCE_NO_MPRIS").is_some() {
             return (Self { controls: None }, rx);
         }
+        // the .desktop file's name: widgets take the app's icon and name from it
+        souvlaki::set_desktop_entry("resonance-rust");
         let config = PlatformConfig { dbus_name: "resonance_rust", display_name: "Resonance", hwnd: None };
         let controls = match MediaControls::new(config) {
             Ok(mut c) => {
@@ -45,6 +49,7 @@ impl Media {
                         MediaControlEvent::SeekBy(SeekDirection::Backward, d) => Control::SeekBy(-d.as_secs_f64()),
                         MediaControlEvent::SetPosition(MediaPosition(p)) => Control::SeekTo(p.as_secs_f64()),
                         MediaControlEvent::SetVolume(v) => Control::Volume(v),
+                        MediaControlEvent::Raise => Control::Raise,
                         _ => return,
                     };
                     let _ = tx.unbounded_send(ctl);
@@ -92,4 +97,24 @@ impl Media {
             MediaPlayback::Paused { progress }
         });
     }
+}
+
+/// `file://` URL of the app logo, written once to the cache (MPRIS art must be a URL).
+pub fn logo_url() -> Option<&'static str> {
+    static LOGO: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    LOGO.get_or_init(|| {
+        let bytes: &[u8] = include_bytes!("../assets/app-icons/128x128@2x.png");
+        let path = dirs::cache_dir()?.join("resonance-rust").join("logo-256.png");
+        if std::fs::metadata(&path).map(|m| m.len() as usize).ok() != Some(bytes.len()) {
+            std::fs::create_dir_all(path.parent()?).ok()?;
+            std::fs::write(&path, bytes).ok()?;
+        }
+        file_url(&path)
+    })
+    .as_deref()
+}
+
+/// A path as a `file://` URL (percent-encoded).
+pub fn file_url(path: &std::path::Path) -> Option<String> {
+    reqwest::Url::from_file_path(path).ok().map(String::from)
 }

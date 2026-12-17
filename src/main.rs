@@ -63,6 +63,8 @@ impl AssetSource for Assets {
 }
 
 fn main() {
+    // how volume mixers (PulseAudio / pipewire-pulse) name and badge our audio stream
+    cpal::set_app_info(cpal::AppInfo { name: "Resonance".into(), icon_name: "resonance-rust".into(), id: "resonance-rust".into() });
     let scheme = portal::color_scheme(); // overlaps with GPUI's startup
     gpui_platform::application()
         .with_assets(Assets)

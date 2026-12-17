@@ -10,7 +10,7 @@ import sys
 meta = json.loads(subprocess.check_output(
     ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", "x86_64-unknown-linux-gnu"]))
 resolved = {n["id"] for n in meta["resolve"]["nodes"]}
-pkgs = sorted((p for p in meta["packages"] if p["id"] in resolved and p["source"]), key=lambda p: (p["name"], p["version"]))
+pkgs = sorted((p for p in meta["packages"] if p["id"] in resolved and (p["source"] or "/vendor/" in p["manifest_path"])), key=lambda p: (p["name"], p["version"]))
 
 out = ["# Third-party licenses", "",
        "Resonance is licensed under the Apache License 2.0. The release binaries also contain the",

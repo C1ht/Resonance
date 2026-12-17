@@ -99,3 +99,10 @@ assets = [
     { source = "NOTICE", dest = "/usr/share/doc/resonance/NOTICE", mode = "644", doc = true },
     { source = "THIRD_PARTY_LICENSES.md", dest = "/usr/share/doc/resonance/THIRD_PARTY_LICENSES.md", mode = "644", doc = true },
 ]
+
+# Local copies with small patches (marked "Resonance patch"): cpal names the app in
+# volume mixers, souvlaki sets MPRIS DesktopEntry (the app icon in media widgets).
+# Re-apply them if either crate is upgraded.
+[patch.crates-io]
+cpal = { path = "vendor/cpal" }
+souvlaki = { path = "vendor/souvlaki" }
