@@ -212,9 +212,29 @@ impl HomePage {
         self.load_palette(cover_id.clone(), cx);
         let album_name = song.as_ref().and_then(|s| s.album.clone()).or_else(|| fallback.as_ref().map(|a| a.name.clone())).unwrap_or_default();
         let album_id = song.as_ref().and_then(|s| s.album_id.clone()).or_else(|| fallback.as_ref().map(|a| a.id.clone()));
+        // Sized from the content width: tiny / narrow windows shrink the cover and title so the
+        // text gets the room (the buttons tuck under the cover); wide ones grow the cover and
+        // title and move the buttons to the right instead of leaving a long empty strip.
+        let cw = crate::ui::pages::main_width() - 2. - pad() * 2.;
+        let wide = cw >= 1100.;
+        let big = cw >= 1600.;
+        let (cover_px, title_px, artist_px, padding, gap) = if cw < 420. {
+            (76., 20., 15., 12., 12.)
+        } else if cw < 620. {
+            (96., 22., 16., 14., 14.)
+        } else if !wide {
+            (150., 30., 17., 16., 26.)
+        } else if !big {
+            ((cw * 0.12).clamp(170., 200.).round(), 34., 18., 20., 30.)
+        } else {
+            ((cw * 0.11).clamp(190., 230.).round(), 40., 19., 24., 36.)
+        };
+        let narrow = cw < 620.;
+        // concentric corners: banner radius = cover radius + padding
+        let cover_r = if wide { 12. } else { 10. };
         let artist = match (&song, &fallback) {
-            (Some(s), _) => crate::ui::kit::artist_links("hero-banner-artist", s, 17., t.text),
-            (None, Some(a)) => crate::ui::kit::album_artist_links("hero-banner-artist", a, 17., t.text),
+            (Some(s), _) => crate::ui::kit::artist_links("hero-banner-artist", s, artist_px, t.text),
+            (None, Some(a)) => crate::ui::kit::album_artist_links("hero-banner-artist", a, artist_px, t.text),
             _ => div().into_any_element(),
         };
         let kicker = match (&song, playing) {
@@ -243,68 +263,14 @@ impl HomePage {
         let fb = fallback.clone();
         let shuffle_album = album_id.clone();
         let shuffle_name = album_name.clone();
-        // small windows: smaller cover and title so the text gets the room
-        let narrow = crate::ui::pages::main_width() < 620.;
-        let cover_px = if narrow { 96. } else { 150. };
-        Some(
-            div()
-                .relative()
-                .flex()
-                .items_center()
-                .gap(px(if narrow { 14. } else { 26. }))
-                .p(px(16.))
-                .mb(px(34.))
-                .rounded(px(26.))
-                .bg(bg)
-                .child(
-                    div()
-                        .id("hero-cover")
-                        .size(px(cover_px))
-                        .self_start()
-                        .flex_none()
-                        .cursor_pointer()
-                        .shadow(vec![BoxShadow {
-                            color: gpui::black().opacity(0.35),
-                            offset: point(px(0.), px(12.)),
-                            blur_radius: px(30.),
-                            spread_radius: px(0.),
-                            inset: false,
-                        }])
-                        .rounded(px(10.))
-                        .on_click(move |_, _, cx| {
-                            if let Some(a) = &open_album {
-                                state::navigate(Route::Album(a.clone()), cx)
-                            }
-                        })
-                        .child(cover(cover_id.as_deref(), 400, 10., cx)),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.))
-                        .child(div().text_size(px(13.)).text_color(t.text_2).font_weight(gpui::FontWeight::MEDIUM).child(kicker))
-                        .child(
-                            div()
-                                .text_size(px(if narrow { 22. } else { 30. }))
-                                .font_weight(gpui::FontWeight::EXTRA_BOLD)
-                                .truncate()
-                                .child(album_name),
-                        )
-                        .child(div().flex().child(artist))
-                        .child(div().text_size(px(13.5)).text_color(t.text_2).truncate().child(status))
-                        .when_some(hero_badge, |d, b| {
-                            d.child(div().ml(px(-7.)).flex().child(crate::ui::quality::badge("hero-quality", Some(b), true, cx)))
-                        })
-                        .child(
+        let mut buttons = Some(
                             div()
                                 .flex()
                                 .flex_wrap()
                                 .gap(px(10.))
-                                .mt(px(10.))
-                                .when(narrow, |d| d.ml(px(-(cover_px + 14.))))
+                                .when(!wide, |d| d.mt(px(10.)))
+                                .when(wide, |d| d.flex_none().self_center())
+                                .when(narrow, |d| d.ml(px(-(cover_px + gap))))
                                 .child(pill(
                                     "hero-play",
                                     Some(if has_song && playing { "pause" } else { "play" }),
@@ -344,8 +310,62 @@ impl HomePage {
                                         },
                                     );
                                 })),
-                        ),
+        );
+        Some(
+            div()
+                .relative()
+                .flex()
+                .items_center()
+                .gap(px(gap))
+                .p(px(padding))
+                .mb(px(34.))
+                .rounded(px(cover_r + padding))
+                .bg(bg)
+                .child(
+                    div()
+                        .id("hero-cover")
+                        .size(px(cover_px))
+                        .self_start()
+                        .flex_none()
+                        .cursor_pointer()
+                        .shadow(vec![BoxShadow {
+                            color: gpui::black().opacity(0.35),
+                            offset: point(px(0.), px(12.)),
+                            blur_radius: px(30.),
+                            spread_radius: px(0.),
+                            inset: false,
+                        }])
+                        .rounded(px(cover_r))
+                        .on_click(move |_, _, cx| {
+                            if let Some(a) = &open_album {
+                                state::navigate(Route::Album(a.clone()), cx)
+                            }
+                        })
+                        .child(cover(cover_id.as_deref(), if cover_px > 180. { 500 } else { 400 }, cover_r, cx)),
                 )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(div().text_size(px(13.)).text_color(t.text_2).font_weight(gpui::FontWeight::MEDIUM).child(kicker))
+                        .child(
+                            div()
+                                .text_size(px(title_px))
+                                .font_weight(gpui::FontWeight::EXTRA_BOLD)
+                                .truncate()
+                                .child(album_name),
+                        )
+                        .child(div().flex().child(artist))
+                        .child(div().text_size(px(13.5)).text_color(t.text_2).truncate().child(status))
+                        .when_some(hero_badge, |d, b| {
+                            d.child(div().ml(px(-7.)).flex().child(crate::ui::quality::badge("hero-quality", Some(b), true, cx)))
+                        })
+                        .when(!wide, |d| d.child(buttons.take().unwrap()))
+                )
+                .when(wide, |d| d.child(buttons.take().unwrap()))
                 .into_any_element(),
         )
     }
@@ -471,43 +491,73 @@ impl HomePage {
         });
         let play_top = top.clone();
         let play_src = source.clone();
-        Some(
-            div()
-                .mb(px(34.))
-                .p(px(24.))
-                .rounded(px(18.))
-                .bg(t.panel_2)
-                .flex()
-                .gap(px(30.))
+
+        // Sized from the width the page gives it: stacked in narrow windows, photo + text
+        // over the songs in medium ones, three columns from ~1000 px, growing on ultrawides.
+        let cw = crate::ui::pages::main_width() - 2. - pad() * 2.;
+        let tier = if cw < 600. {
+            0
+        } else if cw < 980. {
+            1
+        } else {
+            2
+        };
+        let (art_px, name_px, bio_lines, padding, gap) = match tier {
+            0 => (if cw < 420. { 76. } else { 96. }, if cw < 420. { 22. } else { 26. }, 3, 16., 14.),
+            1 => (140., 28., 3, 20., 22.),
+            _ => {
+                let big = cw >= 1600.;
+                ((cw * 0.12).clamp(170., 240.).round(), if big { 38. } else { 32. }, if big { 4 } else { 3 }, if big { 32. } else { 24. }, if big { 40. } else { 30. })
+            }
+        };
+        let art = div()
+            .id("sp-art")
+            .size(px(art_px))
+            .flex_none()
+            .cursor_pointer()
+            .on_click(move |_, _, cx| state::navigate(Route::Artist(artist_id.clone()), cx))
+            .child(cover(Some(&art), if art_px > 180. { 500 } else { 400 }, 999., cx));
+        let label = div().text_size(px(13.)).text_color(t.text_2).font_weight(gpui::FontWeight::MEDIUM).child("Artist spotlight");
+        let name = div().text_size(px(name_px)).font_weight(gpui::FontWeight::EXTRA_BOLD).truncate().child(sp.artist.name.clone());
+        let bio_el = (!bio.is_empty())
+            .then(|| div().text_size(px(14.)).line_height(px(21.)).text_color(t.text_2).line_clamp(bio_lines).child(bio.clone()));
+        let play = div().flex().child(pill("sp-play", Some("play"), "Play top songs", true, &t, move |_, _, cx| {
+            let (l, s) = (play_top.clone(), play_src.clone());
+            state::player(cx).update(cx, |p, cx| p.play_songs(l, 0, Some(s), false, cx));
+        }));
+        let songs = (!sp.top.is_empty()).then(|| div().flex().flex_col().children(rows));
+        let shell = div().mb(px(34.)).p(px(padding)).rounded(px(18.)).bg(t.panel_2).flex().gap(px(gap));
+        let el = match tier {
+            // narrow: small photo beside the name, then bio, play and the songs full width
+            0 => shell
+                .flex_col()
+                .child(div().flex().items_center().gap(px(14.)).child(art).child(div().flex_1().min_w_0().flex().flex_col().gap(px(2.)).child(label).child(name)))
+                .children(bio_el)
+                .child(play)
+                .children(songs),
+            // medium: photo + text on top, songs below
+            1 => shell
+                .flex_col()
                 .child(
                     div()
-                        .id("sp-art")
-                        .size(px(180.))
-                        .flex_none()
-                        .cursor_pointer()
-                        .on_click(move |_, _, cx| state::navigate(Route::Artist(artist_id.clone()), cx))
-                        .child(cover(Some(&art), 400, 999., cx)),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
                         .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .child(div().text_size(px(13.)).text_color(t.text_2).font_weight(gpui::FontWeight::MEDIUM).child("Artist spotlight"))
-                        .child(div().text_size(px(32.)).font_weight(gpui::FontWeight::EXTRA_BOLD).truncate().child(sp.artist.name.clone()))
-                        .when(!bio.is_empty(), |d| {
-                            d.child(div().text_size(px(14.)).line_height(px(21.)).text_color(t.text_2).line_clamp(3).child(bio))
-                        })
-                        .child(div().mt(px(8.)).flex().child(pill("sp-play", Some("play"), "Play top songs", true, &t, move |_, _, cx| {
-                            let (l, s) = (play_top.clone(), play_src.clone());
-                            state::player(cx).update(cx, |p, cx| p.play_songs(l, 0, Some(s), false, cx));
-                        }))),
+                        .items_center()
+                        .gap(px(24.))
+                        .child(art)
+                        .child(div().flex_1().min_w_0().flex().flex_col().gap(px(6.)).child(label).child(name).children(bio_el).child(play.mt(px(6.)))),
                 )
-                .when(!sp.top.is_empty(), |d| d.child(div().w(px(340.)).flex_none().flex().flex_col().children(rows)))
-                .into_any_element(),
-        )
+                .children(songs),
+            // wide: photo | text | songs, the song column growing with the width
+            _ => {
+                let songs_w = (cw * 0.3).clamp(340., 520.).round();
+                shell
+                    .items_center()
+                    .child(art)
+                    .child(div().flex_1().min_w_0().flex().flex_col().gap(px(6.)).child(label).child(name).children(bio_el).child(play.mt(px(8.))))
+                    .children(songs.map(|s| s.w(px(songs_w)).flex_none()))
+            }
+        };
+        Some(el.into_any_element())
     }
 
     fn decades_row(&self, w: Pixels, cx: &App) -> Option<AnyElement> {
