@@ -40,6 +40,19 @@ pub fn plural(n: u32, word: &str) -> String {
 // ---------------------------------------------------------------------------
 
 /// An icon whose stroke matches medium-weight text (the UI's default).
+/// The app's font: Mona Sans, with sans-serif fallbacks for the scripts it doesn't cover
+/// (Cyrillic, Greek, Vietnamese…). Without the list, GPUI fell back to a serif face there.
+/// Families that aren't installed are skipped; CJK, Arabic etc. still go through the system's
+/// per-script fallback after these.
+pub fn app_font() -> gpui::Font {
+    let fallbacks = ["Noto Sans", "Inter", "Adwaita Sans", "Cantarell", "Ubuntu", "Roboto", "Open Sans", "DejaVu Sans", "Liberation Sans"];
+    gpui::Font {
+        family: "Mona Sans".into(),
+        fallbacks: Some(gpui::FontFallbacks::from_fonts(fallbacks.iter().map(|f| f.to_string()).collect())),
+        ..gpui::font("Mona Sans")
+    }
+}
+
 pub fn icon(name: &str, size: f32, color: Hsla) -> gpui::Svg {
     icon_w(name, size, color, gpui::FontWeight::MEDIUM)
 }

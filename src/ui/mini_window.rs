@@ -44,6 +44,7 @@ impl Render for MiniWindow {
         }
         div()
             .size_full()
+            .font(crate::ui::kit::app_font())
             .relative()
             .bg(t.panel)
             .text_color(t.text)

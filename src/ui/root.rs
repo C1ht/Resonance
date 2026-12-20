@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use gpui::{AnyView, AppContext, Context, IntoElement, Render, Window};
+use gpui::{AnyView, AppContext, Context, IntoElement, ParentElement, Render, Styled, Window, div};
 
 use crate::api::{Client, Server};
 use crate::config::{self, Session};
@@ -98,7 +98,8 @@ impl Root {
 
 impl Render for Root {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        self.view.clone()
+        // the font (with its fallbacks) for every screen, login included
+        div().size_full().font(crate::ui::kit::app_font()).child(self.view.clone())
     }
 }
 

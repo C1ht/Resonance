@@ -1078,7 +1078,7 @@ impl Render for Shell {
             .size_full()
             .bg(t.bg)
             .text_color(t.text)
-            .font_family("Mona Sans")
+            .font(crate::ui::kit::app_font())
             .flex()
             .flex_col()
             .p(px(gutter))
